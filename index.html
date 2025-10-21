@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ABAC Policy Enforcement Demo</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for a cleaner UI */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .card {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 0 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        select, button {
+            transition: all 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-4xl bg-white rounded-xl card p-8 space-y-8">
+        <header class="text-center border-b pb-4">
+            <h1 class="text-4xl font-extrabold text-blue-700">ABAC Policy Enforcement Engine</h1>
+            <p class="text-gray-500 mt-2">Simulate a request and evaluate access based on defined attributes.</p>
+        </header>
+
+        <section class="grid md:grid-cols-3 gap-6">
+            <!-- Subject Attributes -->
+            <div class="space-y-4 p-4 border rounded-lg bg-indigo-50">
+                <h2 class="text-xl font-semibold text-indigo-600">1. Subject (User)</h2>
+                <label for="role" class="block text-sm font-medium text-gray-700">Role</label>
+                <select id="role" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                    <option value="Employee">Employee</option>
+                    <option value="Manager">Manager</option>
+                    <option value="Admin">Admin</option>
+                </select>
+
+                <label for="department" class="block text-sm font-medium text-gray-700">Department</label>
+                <select id="department" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                    <option value="HR">HR</option>
+                    <option value="Finance">Finance</option>
+                    <option value="IT">IT</option>
+                </select>
+            </div>
+
+            <!-- Object Attributes -->
+            <div class="space-y-4 p-4 border rounded-lg bg-green-50">
+                <h2 class="text-xl font-semibold text-green-600">2. Object (Resource)</h2>
+                <label for="resourceType" class="block text-sm font-medium text-gray-700">Resource Type</label>
+                <select id="resourceType" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm rounded-md">
+                    <option value="Payroll">Payroll</option>
+                    <option value="PublicDocs">Public Docs</option>
+                    <option value="InternalReport">Internal Report</option>
+                </select>
+
+                <label for="sensitivity" class="block text-sm font-medium text-gray-700">Sensitivity</label>
+                <select id="sensitivity" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-green-500 focus:border-green-500 sm:text-sm rounded-md">
+                    <option value="Low">Low (Public)</option>
+                    <option value="Medium">Medium (Confidential)</option>
+                    <option value="High">High (Secret)</option>
+                </select>
+            </div>
+
+            <!-- Action & Environment -->
+            <div class="space-y-4 p-4 border rounded-lg bg-red-50">
+                <h2 class="text-xl font-semibold text-red-600">3. Action & Environment</h2>
+                <label for="action" class="block text-sm font-medium text-gray-700">Action</label>
+                <select id="action" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-red-500 focus:border-red-500 sm:text-sm rounded-md">
+                    <option value="read">Read</option>
+                    <option value="write">Write</option>
+                    <option value="delete">Delete</option>
+                </select>
+
+                <label for="timeOfDay" class="block text-sm font-medium text-gray-700">Time of Day</label>
+                <select id="timeOfDay" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-red-500 focus:border-red-500 sm:text-sm rounded-md">
+                    <option value="BusinessHours">Business Hours (9am-5pm)</option>
+                    <option value="AfterHours">After Hours</option>
+                </select>
+            </div>
+        </section>
+
+        <div class="text-center pt-4">
+            <button onclick="checkAccess()" class="px-8 py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50">
+                CHECK ACCESS
+            </button>
+        </div>
+
+        <!-- Result Display -->
+        <div id="resultBox" class="p-6 mt-4 rounded-xl text-center font-extrabold text-2xl hidden">
+            <!-- Result will be inserted here -->
+        </div>
+
+        <div id="policyLog" class="p-4 bg-gray-100 rounded-lg text-sm mt-4">
+            <h3 class="font-semibold text-gray-700 mb-2">Policy Evaluation Log:</h3>
+            <ul id="logList" class="list-disc list-inside space-y-1">
+                <li class="text-gray-500">Select attributes and click 'CHECK ACCESS' to run the engine.</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * The core ABAC Policy Enforcement Engine.
+         * Defines policies and evaluates an access request against them.
+         */
+
+        // --- 1. Define Policy Set ---
+        const policies = [
+            // DENY policies should usually be checked first (Deny-Overrides)
+            {
+                id: "P-1: DENY Delete After Hours",
+                effect: "DENY",
+                conditions: [
+                    ({ action }) => action === 'delete',
+                    ({ environment }) => environment.timeOfDay === 'AfterHours'
+                ]
+            },
+            {
+                id: "P-2: DENY Employee access to High Sensitivity",
+                effect: "DENY",
+                conditions: [
+                    ({ subject }) => subject.role === 'Employee',
+                    ({ object }) => object.sensitivity === 'High'
+                ]
+            },
+
+            // PERMIT policies
+            {
+                id: "P-3: PERMIT Admin to do anything (catch-all)",
+                effect: "PERMIT",
+                conditions: [
+                    ({ subject }) => subject.role === 'Admin'
+                ]
+            },
+            {
+                id: "P-4: PERMIT Manager Read of High/Medium Sensitivity in their Department",
+                effect: "PERMIT",
+                conditions: [
+                    ({ subject }) => subject.role === 'Manager',
+                    ({ action }) => action === 'read',
+                    ({ object }) => object.sensitivity === 'High' || object.sensitivity === 'Medium',
+                    ({ subject, object }) => subject.department === object.resourceType // Simplistic ownership check
+                ]
+            },
+            {
+                id: "P-5: PERMIT Anyone to Read Low Sensitivity",
+                effect: "PERMIT",
+                conditions: [
+                    ({ action }) => action === 'read',
+                    ({ object }) => object.sensitivity === 'Low'
+                ]
+            },
+        ];
+
+        function getRequestAttributes() {
+            // Helper function to pull current values from the UI
+            return {
+                subject: {
+                    role: document.getElementById('role').value,
+                    department: document.getElementById('department').value,
+                },
+                object: {
+                    resourceType: document.getElementById('resourceType').value,
+                    sensitivity: document.getElementById('sensitivity').value,
+                },
+                action: document.getElementById('action').value,
+                environment: {
+                    timeOfDay: document.getElementById('timeOfDay').value,
+                }
+            };
+        }
+
+        function evaluatePolicy(request) {
+            const logList = document.getElementById('logList');
+            logList.innerHTML = ''; // Clear previous log
+
+            for (const policy of policies) {
+                let isMatch = true;
+                const matchResults = [];
+
+                // Check if ALL conditions of the policy are met
+                for (const condition of policy.conditions) {
+                    try {
+                        const conditionMet = condition(request);
+                        matchResults.push({ met: conditionMet, condition: condition.toString() });
+                        if (!conditionMet) {
+                            isMatch = false;
+                            break; // Stop checking conditions for this policy
+                        }
+                    } catch (e) {
+                        console.error("Policy evaluation error:", e);
+                        isMatch = false;
+                        break;
+                    }
+                }
+
+                // Log the result of checking this policy
+                const logItem = document.createElement('li');
+                logItem.className = isMatch ? 'text-green-700 font-medium' : 'text-red-700';
+                logItem.innerHTML = `**${policy.id}**: ${isMatch ? 'MATCHED' : 'DID NOT MATCH'}`;
+                
+                // Add the log to the UI
+                logList.appendChild(logItem);
+
+                // If the policy matches, immediately return its effect
+                if (isMatch) {
+                    return { decision: policy.effect, policyId: policy.id };
+                }
+            }
+
+            // If no policies matched, return the default decision (Deny)
+            const logItem = document.createElement('li');
+            logItem.className = 'text-gray-500';
+            logItem.innerHTML = `**Default Rule**: No policies matched. Deny access.`;
+            logList.appendChild(logItem);
+
+            return { decision: "DENY", policyId: "Default" };
+        }
+
+        function checkAccess() {
+            const request = getRequestAttributes();
+            const { decision, policyId } = evaluatePolicy(request);
+            const resultBox = document.getElementById('resultBox');
+
+            resultBox.classList.remove('hidden');
+
+            if (decision === 'PERMIT') {
+                resultBox.className = 'p-6 mt-4 rounded-xl text-center font-extrabold text-2xl bg-green-100 text-green-700 animate-pulse';
+                resultBox.innerHTML = `✅ ACCESS GRANTED! (Policy: ${policyId})`;
+            } else {
+                resultBox.className = 'p-6 mt-4 rounded-xl text-center font-extrabold text-2xl bg-red-100 text-red-700 animate-bounce';
+                resultBox.innerHTML = `❌ ACCESS DENIED! (Policy: ${policyId})`;
+            }
+        }
+    </script>
+</body>
+</html>
